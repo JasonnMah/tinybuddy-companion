@@ -124,3 +124,56 @@ button:enabled:active { background: #91bfa3; }
   button { min-height: 46px; margin-top: 8px; }
 }
 @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+
+[hidden], .focus .clock, .focus #last { display: none; }
+nav {
+  display: flex;
+  margin: 0 auto;
+  width: min(76%, 280px);
+  border-radius: 30px;
+  background: #14232b;
+}
+nav button, nav button:disabled {
+  background: transparent;
+  color: #acbdc3;
+  min-height: 44px;
+  font-size: 15px;
+  margin: 0;
+  border-radius: 30px;
+}
+nav [aria-pressed=true], nav button:enabled:hover { color: #c4ebcf; background: #254339; }
+main:not(.focus) .controls { padding-top: clamp(8px,2vh,18px); }
+.focus .sky { height: clamp(145px,21svh,215px); }
+.focus .controls { padding-top: 15px; }
+#focusPanel {
+  width: min(90%,400px);
+  margin: 20px auto 0;
+  font-size: 14px;
+  color: #acbec6;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+#empty { margin: 6vh auto; max-width: 260px; text-align: center; }
+h2 { color: var(--text); font-size: 17px; margin: 20px 0 8px; font-weight: 550; }
+#empty h2 { font-size: 24px; }
+.pair { display: flex; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.pair div:last-child { text-align: right; }
+.pair strong { display: block; color: var(--text); font-weight: 500; font-size: clamp(24px,7vw,32px); }
+.target,#asOf { color: var(--sage); }
+progress { width: 100%; height: 7px; appearance: none; border: none; border-radius: 6px; overflow: hidden; }
+progress::-webkit-progress-bar { background: #213640; }
+progress::-webkit-progress-value { background: var(--sage); border-radius: 6px; }
+#week { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); list-style: none; margin: 0; padding: 0; }
+#week li { text-align: center; align-self: end; color: var(--sage); font-size: 12px; overflow-wrap: anywhere; }
+#week i { display: block; width: 46%; margin: 4px auto; background: #75ab98; border-radius: 5px 5px 0 0; }
+#week li:last-child i { background: #cbe6b4; }
+#week small { display: block; border-top: 1px solid #34515c; padding-top: 5px; font-size: 12px; color: var(--text); }
+#legend,#statsLast,#pending { font-size: 12px; margin-top: 8px; }
+.lifetime { border-top: 1px solid #223741; padding-top: 12px; margin-top: 16px; }
+.lifetime strong { font-size: 20px; }
+@media (max-height: 680px) {
+  main:not(.focus) .sky { height: max(305px,57svh); }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  main:not(.focus) .sky { height: max(220px,58svh); }
+}

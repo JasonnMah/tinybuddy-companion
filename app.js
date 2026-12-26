@@ -1,4 +1,5 @@
 import { paintLake } from "./landscape.js";
+import { Transfer, loadFocus, saveFocus, renderFocus } from "./stats.js";
 
 export const UART = {
   service: "6e400001-b5a3-f393-e0a9-e50e24dcca9e",
@@ -58,18 +59,18 @@ const errors = {
   "ERR:TIME": "TinyBuddy rejected the time. Check your system clock."
 };
 
-function describe(error, stage) {
+function describe(error, stage, hint) {
   if (error.name === "SecurityError" || error.name === "NotAllowedError")
     return "Bluetooth permission is blocked. Allow Bluetooth for this browser and site.";
   if (stage === "picker") {
     if (/disabled|powered off|turned off|unavailable|adapter/i.test(error.message))
       return "Bluetooth is unavailable. Turn it on and check the browser’s Bluetooth permission.";
     if (error.name === "AbortError" || /cancel/i.test(error.message)) return "Device selection cancelled.";
-    if (error.name === "NotFoundError") return "No device selected or TinyBuddy not found. " + modeHint;
+    if (error.name === "NotFoundError") return "No device selected or TinyBuddy not found. " + hint;
     return "Could not open the device picker. Turn on Bluetooth and allow browser access.";
   }
   if (error.name === "NotFoundError")
-    return stage === "service" ? "Nordic UART service not found. " + modeHint : "Missing UART characteristic. Check the TinyBuddy firmware.";
+    return stage === "service" ? "Nordic UART service not found. " + hint : "Missing UART characteristic. Check the TinyBuddy firmware.";
   if (error.name === "NetworkError")
     return stage === "write" ? unconfirmed : "Connection failed. Check Bluetooth, move closer and disconnect other apps.";
   return error.message || "Connection failed. Turn on Bluetooth and make sure TinyBuddy is nearby.";
@@ -78,15 +79,35 @@ function describe(error, stage) {
 // One foreground transaction per user gesture. The acknowledgement is armed
 // before the write, so an immediate notification and disconnect cannot be lost.
 export function createSync({ bluetooth, secure, onState = () => {}, now = () => new Date(),
-                             setupMs = 12000, ackMs = 6000, page = globalThis.window }) {
+                             setupMs = 12000, ackMs = 6000, paceMs = 60, page = globalThis.window }) {
   let busy = false;
-  return async function sync() {
+  return async function sync(mode = "clock") {
+    const transfer = mode === "focus" ? new Transfer() : null;
+    const hint = transfer ? "Open Today and press Up for Sync Statistics." : modeHint;
+    const failure = transfer ? "Statistics transfer interrupted. Reopen Sync Statistics to try again." : unconfirmed;
     if (busy) return null;
     const problem = supportProblem(secure, bluetooth);
     if (problem) throw new Error(problem);
     busy = true;
     let device, tx, timer, stage = "picker", disposed = false, abandoned = false;
-    let fail, accept, reject, sentAt;
+    let fail, accept, reject, sentAt, pendingRequest;
+    // One outstanding request. Ignore identical old notifications without extending the timeout.
+    function sendStats(command, retry = false) {
+      if (disposed || abandoned) return;
+      if (!device.gatt.connected) { onDrop(); return; }
+      pendingRequest = command;
+      timer = setTimeout(() => {
+        if (!retry && command.startsWith("GET:")) sendStats(command,true);
+        else reject(new Error("Statistics transfer timed out. " + hint));
+      }, ackMs);
+      try {
+        const result = writer(new TextEncoder().encode(command));
+        Promise.resolve(result).catch(() => {
+          if (pendingRequest === command) reject(new Error("Could not send statistics request."));
+        });
+      } catch (error) { reject(error); }
+    }
+    let writer;
     const interrupted = new Promise((_, stop) => { fail = stop; });
     function disconnect() {
       try { device?.gatt?.disconnect(); } catch { /* Already out of range. */ }
@@ -100,17 +121,29 @@ export function createSync({ bluetooth, secure, onState = () => {}, now = () => 
       if (page?.document?.hidden) onLeave();
     }
     function onDrop() {
-      fail(new Error(stage === "write" ? unconfirmed : "TinyBuddy disconnected before sync. " + modeHint));
+      fail(new Error(stage === "write" ? failure : "TinyBuddy disconnected before sync. " + hint));
     }
     function onReply(event) {
-      if (!sentAt) return;
+      if (!sentAt && !pendingRequest) return;
       const value = event.target?.value;
       if (!(value instanceof DataView) || value.byteLength > 20) {
-        reject(new Error("Invalid Bluetooth notification. " + unconfirmed));
+        reject(new Error("Invalid Bluetooth notification. " + failure));
         return;
       }
       let reply = "";
       for (let i=0; i<value.byteLength; i++) reply += String.fromCharCode(value.getUint8(i));
+      if (transfer) {
+        try {
+          const next = transfer.receive(reply);
+          if (!next) return;
+          clearTimeout(timer);
+          pendingRequest = null;
+          if (typeof next !== "string") { accept(next); return; }
+          onState(next === "DONE" ? "Confirming" : "Reading " + (transfer.parts.length+1) + "/16","connected");
+          timer = setTimeout(() => sendStats(next),paceMs);
+        } catch (error) { reject(error); }
+        return;
+      }
       if (reply === "OK:TIME") accept(sentAt);
       else reject(new Error(errors[reply] || "Unexpected reply. " + modeHint));
     }
@@ -129,7 +162,7 @@ export function createSync({ bluetooth, secure, onState = () => {}, now = () => 
         throw new Error("Select a TinyBuddy device with Bluetooth GATT support.");
       device.addEventListener("gattserverdisconnected", onDrop);
       onState("Connecting", "pending");
-      timer = setTimeout(() => fail(new Error("Connection timed out. " + modeHint)), setupMs);
+      timer = setTimeout(() => fail(new Error("Connection timed out. " + hint)), setupMs);
       const connecting = device.gatt.connect();
       connecting.then(() => { if (disposed || abandoned) disconnect(); }, () => {});
       const server = await guarded(connecting);
@@ -139,7 +172,7 @@ export function createSync({ bluetooth, secure, onState = () => {}, now = () => 
       stage = "characteristics";
       const rx = await guarded(service.getCharacteristic(UART.rx));
       tx = await guarded(service.getCharacteristic(UART.tx));
-      const write = chooseWriter(rx);
+      writer = chooseWriter(rx);
       if (!tx?.startNotifications || tx.properties?.notify === false)
         throw new Error("TinyBuddy TX notifications are unavailable. Check the firmware and browser.");
       tx.addEventListener("characteristicvaluechanged", onReply);
@@ -151,17 +184,21 @@ export function createSync({ bluetooth, secure, onState = () => {}, now = () => 
       stage = "write";
       onState("Syncing", "connected");
       const acknowledgement = new Promise((resolve, decline) => { accept = resolve; reject = decline; });
-      timer = setTimeout(() => reject(new Error("No acknowledgement. " + modeHint + " " + unconfirmed)), ackMs);
       const result = guarded(acknowledgement);
+      if (transfer) {
+        sendStats("STATS");
+        return await result;
+      }
+      timer = setTimeout(() => reject(new Error("No acknowledgement. " + modeHint + " " + unconfirmed)), ackMs);
       try {
         sentAt = now();
         const bytes = timestamp(sentAt);
         // Never retry a failed write. Only a notification resolves the transaction.
-        Promise.resolve(write(bytes)).catch(() => reject(new Error("Bluetooth write failed. " + unconfirmed)));
+        Promise.resolve(writer(bytes)).catch(() => reject(new Error("Bluetooth write failed. " + unconfirmed)));
       } catch (error) { reject(error); }
       return await result;
     } catch (error) {
-      throw new Error(describe(error, stage));
+      throw new Error(describe(error, stage, hint));
     } finally {
       disposed = true;
       clearTimeout(timer);
@@ -198,17 +235,35 @@ function init() {
   }
   function tick() {
     const date = new Date();
-    const {hour,minute,second} = singapore(date);
+    const {hour,minute,second,year,month,day} = singapore(date);
     get("hours").textContent = hour;
     get("minutes").textContent = minute;
     get("seconds").textContent = second;
     get("clock").dateTime = hour + ":" + minute + ":" + second;
     get("date").textContent = dateLabel.format(date);
+    const dayLabel = get("dayLabel");
+    dayLabel.textContent = dayLabel.dataset.day === year+month+day ? "Today's focus" : "Focus time";
     setTimeout(tick, 1000 - date.getMilliseconds());
   }
-  tick();
   const config = { bluetooth: navigator.bluetooth, secure: window.isSecureContext };
   const problem = supportProblem(config.secure, config.bluetooth);
+  let mode = "clock";
+  const tabs = [get("clockTab"),get("focusTab")];
+  const label = () => mode === "clock" ? "Connect & Sync Clock" : "Sync Productivity Data";
+  renderFocus(loadFocus(),lastFormat);
+  tick();
+  for (const tab of tabs) tab.addEventListener("click", () => {
+    if (mode === tab.dataset.mode) return;
+    mode = tab.dataset.mode;
+    const focus = mode === "focus";
+    document.querySelector("main").classList.toggle("focus",focus);
+    get("focusPanel").hidden = !focus;
+    get("clockHelp").hidden = focus;
+    get("focusHelp").hidden = !focus;
+    for (const item of tabs) item.setAttribute("aria-pressed",String(item===tab));
+    button.querySelector("span").textContent = label();
+    show(problem,problem ? "error" : "");
+  });
   if (problem) {
     status.textContent = "Unavailable";
     show(problem, "error");
@@ -217,20 +272,32 @@ function init() {
     const sync = createSync({ ...config, onState(label, link) {
       status.dataset.link = link;
       status.textContent = label;
-      button.querySelector("span").textContent = link === "idle" ? "Connect & Sync Clock" : label + "…";
+      if (link !== "idle") button.querySelector("span").textContent = label + "…";
     }});
     button.addEventListener("click", async () => {
       if (button.disabled) return;
       button.disabled = true;
+      tabs.forEach(tab => tab.disabled = true);
       show("", "");
       try {
-        const confirmed = await sync();
+        const confirmed = await sync(mode);
         if (!confirmed) return;
+        if (mode === "focus") {
+          const data = saveFocus(confirmed,Date.now());
+          renderFocus(data,lastFormat);
+          show(data.saved ? "Focus data synced and saved on this browser." :
+            "Synced for this visit. Browser storage is unavailable.",data.saved ? "success" : "error");
+          return;
+        }
         remember(confirmed);
         show("TinyBuddy confirmed the clock sync.", "success");
         try { localStorage.setItem(key, confirmed.toISOString()); } catch { /* Session only. */ }
       } catch (error) { show(error.message, "error"); }
-      finally { button.disabled = false; }
+      finally {
+        button.disabled = false;
+        tabs.forEach(tab => tab.disabled = false);
+        button.querySelector("span").textContent = label();
+      }
     });
   }
   paintLake(get("landscape"));
