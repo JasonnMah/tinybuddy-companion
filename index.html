@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en-SG">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0b141e">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>TinyBuddy · Clock Sync</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <main>
+    <section class="sky" aria-label="Singapore clock">
+      <canvas id="landscape" aria-hidden="true"></canvas>
+      <header>
+        <h1>
+          <svg class="buddy" viewBox="0 0 26 22" fill="currentColor" aria-hidden="true" shape-rendering="crispEdges">
+            <path d="M11 0h4v3h-1v2h7v2h2v3h3v7h-3v2h-2v2H5v-2H3v-2H0v-7h3V7h2V5h7V3h-1z"/>
+            <path fill="#101e26" d="M7 8h12v1h2v8h-2v1H7v-1H5V9h2z"/>
+            <path d="M8 11h2v4H8zm8 0h2v4h-2zm-5 4h4v1h-4z"/>
+          </svg>
+          TinyBuddy
+        </h1>
+        <div id="status" role="status">Disconnected</div>
+      </header>
+      <div class="clock">
+        <div class="location">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg>
+          Singapore
+        </div>
+        <time id="clock" aria-live="off"><span id="hours">--</span><span class="colon">:</span><span id="minutes">--</span><span id="seconds">--</span></time>
+        <div id="date"></div>
+      </div>
+    </section>
+    <section class="controls" aria-label="Bluetooth clock sync">
+      <p class="instructions">On TinyBuddy, open<br><strong>Settings <span>›</span> Sync Clock <span>›</span> Bluetooth Sync</strong></p>
+      <button type="button" id="sync" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6l14 12-7 5V1l7 5L5 18"/></svg>
+        <span>Connect &amp; Sync Clock</span>
+      </button>
+      <p id="feedback" role="status" aria-atomic="true"></p>
+      <p id="last" hidden></p>
+      <noscript>Enable JavaScript to use the clock and Bluetooth.</noscript>
+    </section>
+  </main>
+</body>
+</html>

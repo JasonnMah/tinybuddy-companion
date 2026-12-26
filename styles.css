@@ -1,0 +1,126 @@
+* { box-sizing: border-box; }
+:root {
+  color-scheme: dark;
+  --ink: #091318;
+  --sage: #afd7bc;
+  --text: #eef4ed;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  background: var(--ink);
+  color: var(--text);
+}
+body, h1, p { margin: 0; }
+main {
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+}
+.sky {
+  position: relative;
+  isolation: isolate;
+  height: clamp(390px, 67vh, 840px);
+  height: clamp(390px, 67svh, 840px);
+  background: linear-gradient(#0b141e, #203844 70%, var(--ink));
+}
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; z-index: -1; }
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: min(1160px, 90%);
+  margin: auto;
+  padding-top: max(env(safe-area-inset-top), clamp(23px, 4vh, 46px));
+}
+h1, #status, .location, button { display: flex; align-items: center; }
+h1 { gap: 10px; font-size: clamp(19px, 3vw, 23px); font-weight: 650; letter-spacing: -.65px; }
+.buddy { width: 1.48em; color: var(--sage); }
+#status { gap: 8px; color: #c1cdd1; font-size: 13px; }
+#status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #8a9ca5; }
+#status[data-link="pending"]::before { background: #f1c994; }
+#status[data-link="connected"]::before { background: #a5e2b8; box-shadow: 0 0 9px #9eebb166; }
+.clock { position: absolute; inset: 35% 0 auto; transform: translateY(-50%); text-align: center; }
+.location {
+  color: var(--sage);
+  font-size: clamp(11px, 1.5vw, 13px);
+  text-transform: uppercase;
+  letter-spacing: .21em;
+  font-weight: 600;
+  gap: 7px;
+  justify-content: center;
+}
+svg:not(.buddy) { fill: none; stroke: currentColor; stroke-width: 1.85; stroke-linejoin: round; stroke-linecap: round; }
+.location svg { width: 1.25em; }
+#clock {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  line-height: 1.06;
+  font-size: clamp(68px, min(21vw, 15vh), 148px);
+  letter-spacing: -.055em;
+  font-weight: 350;
+  font-variant-numeric: tabular-nums;
+  margin: .06em auto .11em;
+}
+.colon { font-size: .85em; align-self: center; padding: 0 .045em .1em; }
+#seconds { color: var(--sage); font-size: .34em; font-weight: 400; letter-spacing: -.02em; margin-left: .25em; }
+#date { color: #d3dfe1; font-size: clamp(15px, 2vw, 19px); letter-spacing: .015em; min-height: 1.4em; }
+.controls {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(90%, 400px);
+  margin: 0 auto;
+  padding: clamp(14px, 3.5vh, 42px) 0 max(24px, env(safe-area-inset-bottom));
+  text-align: center;
+}
+.instructions { line-height: 1.8; color: #a1b4ba; font-size: 14px; }
+.instructions strong { color: #dee9e4; font-weight: 500; font-size: clamp(13px, 3.7vw, 16px); }
+.instructions span { color: var(--sage); padding-inline: .25em; }
+button {
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 58px;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -.2px;
+  border: 0;
+  border-radius: 16px;
+  color: #10271f;
+  background: var(--sage);
+  margin-top: clamp(16px, 2.6vh, 28px);
+  cursor: pointer;
+  transition: background .2s;
+}
+button svg { width: 22px; height: 22px; }
+button:disabled { cursor: default; background: #92b7a0; }
+button:focus-visible { outline: 3px solid white; outline-offset: 4px; }
+@media (hover: hover) { button:enabled:hover { background: #c3e6ca; } }
+button:enabled:active { background: #91bfa3; }
+#feedback:not(:empty), #last { margin-top: 15px; font-size: 14px; line-height: 1.55; }
+#feedback { color: var(--sage); }
+#feedback[data-kind="error"] { color: #f5bdab; }
+#last { font-size: 13px; color: #a1b4ba; font-variant-numeric: tabular-nums; }
+@media (max-height: 680px) {
+  .sky { height: max(340px, 62svh); }
+  header { padding-top: max(14px,env(safe-area-inset-top)); }
+  .controls { padding-top: 9px; }
+  button { min-height: 52px; margin-top: 12px; }
+}
+@media (max-width: 360px) {
+  #status { font-size: 12px; gap: 5px; }
+  h1 { gap: 6px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .sky { height: max(230px, 65svh); }
+  header { width: 86%; padding-top: max(6px,env(safe-area-inset-top)); }
+  h1 { font-size: 18px; }
+  .clock { top: max(83px, 35%); }
+  #clock { font-size: 13svh; }
+  #date { font-size: 13px; }
+  .instructions br { display: none; }
+  .instructions strong { margin-left: 4px; font-size: 14px; }
+  button { min-height: 46px; margin-top: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { button { transition: none; } }
